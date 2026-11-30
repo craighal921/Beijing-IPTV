@@ -1,0 +1,70 @@
+
+name: Update Beijing IPTV Unicom
+
+on:
+  schedule:
+    # 每小时检查一次
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. 获取自己的 Fork 仓库
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. 下载原作者的文件
+      - name: Download upstream playlist
+        run: |
+          curl -fL \
+            "https://raw.githubusercontent.com/qwerttvv/Beijing-IPTV/master/IPTV-Unicom.m3u" \
+            -o /tmp/IPTV-Unicom.m3u
+
+      # 3. 替换 IP 地址并生成新文件
+      - name: Replace address
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("/tmp/IPTV-Unicom.m3u")
+          output = Path("IPTV-Unicom-local.m3u")
+
+          content = source.read_text(encoding="utf-8")
+
+          old = "192.168.123.1:23234"
+          new = "192.168.100.1:4022"
+
+          count = content.count(old)
+
+          if count == 0:
+              raise SystemExit(
+                  "ERROR: 原文件中没有找到待替换地址，停止更新。"
+              )
+
+          content = content.replace(old, new)
+          output.write_text(content, encoding="utf-8")
+
+          print(f"替换完成，共替换 {count} 处")
+          print(f"生成文件：{output}")
+          PY
+
+      # 4. 文件有变化才提交
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add IPTV-Unicom-local.m3u
+
+          if git diff --cached --quiet; then
+            echo "文件没有变化，无需提交"
+          else
+            git commit -m "Update IPTV-Unicom-local.m3u"
+            git push
+          fi
